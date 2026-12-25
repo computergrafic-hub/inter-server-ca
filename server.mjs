@@ -1,0 +1,46 @@
+// Servidor alternativo API Banco Inter - CA FINANCEIRO
+// Roda em qualquer host Node (Render/Railway/VPS). Segredos SOMENTE em variaveis de ambiente do host.
+// Variaveis: INTER_CLIENT_ID, INTER_CLIENT_SECRET, INTER_CERT (PEM), INTER_KEY (PEM), API_TOKEN (senha p/ chamar este servidor)
+import https from 'node:https';
+import http from 'node:http';
+
+const { INTER_CLIENT_ID, INTER_CLIENT_SECRET, INTER_CERT, INTER_KEY, API_TOKEN, PORT=3000 } = process.env;
+const unesc = s => (s||'').replace(/\\n/g,'\n');
+let tokenCache = null;
+
+function interRequest(path, method='GET', body=null, headers={}) {
+  return new Promise((resolve,reject)=>{
+    const data = body ? (typeof body==='string'?body:JSON.stringify(body)) : null;
+    const req = https.request({
+      hostname:'cdpj.partners.bancointer.com.br', path, method,
+      cert: unesc(INTER_CERT), key: unesc(INTER_KEY),
+      headers:{...headers, ...(data?{'Content-Length':Buffer.byteLength(data)}:{})}
+    }, res=>{ let b=''; res.on('data',c=>b+=c); res.on('end',()=>resolve({status:res.statusCode, body:b})); });
+    req.on('error',reject); if(data) req.write(data); req.end();
+  });
+}
+
+async function getToken(scope='extrato.read') {
+  if (tokenCache && tokenCache.exp > Date.now()+60000) return tokenCache.value;
+  const form = new URLSearchParams({client_id:INTER_CLIENT_ID, client_secret:INTER_CLIENT_SECRET, grant_type:'client_credentials', scope});
+  const r = await interRequest('/oauth/v2/token','POST',form.toString(),{'Content-Type':'application/x-www-form-urlencoded'});
+  if (r.status!==200) throw new Error(`token ${r.status} ${r.body.slice(0,300)}`);
+  const j = JSON.parse(r.body);
+  tokenCache = { value:j.access_token, exp:Date.now()+(j.expires_in||3600)*1000 };
+  return j.access_token;
+}
+
+http.createServer(async (req,res)=>{
+  const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
+  if (req.url==='/health') return send(200,{ok:true});
+  if (!API_TOKEN || req.headers['x-api-token']!==API_TOKEN) return send(401,{ok:false,erro:'nao autorizado'});
+  try{
+    if (req.url==='/saldo') {
+      const t = await getToken('extrato.read');
+      const r = await interRequest('/banking/v2/saldo','GET',null,{Authorization:`Bearer ${t}`});
+      return send(r.status===200?200:502,{ok:r.status===200,status:r.status,resultado:r.body.slice(0,2000)});
+    }
+    if (req.url==='/token-teste') { await getToken('extrato.read'); return send(200,{ok:true,token:'obtido'}); }
+    return send(404,{ok:false,erro:'rota nao existe'});
+  }catch(e){ return send(502,{ok:false,erro:String(e).slice(0,500)}); }
+}).listen(PORT,()=>console.log('inter-server na porta',PORT));
