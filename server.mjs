@@ -6,7 +6,6 @@ import http from 'node:http';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { pdf } from 'pdf-to-img';
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 
 const { INTER_CLIENT_ID, INTER_CLIENT_SECRET, INTER_CERT, INTER_KEY, API_TOKEN, DROPBOX_TOKEN, PORT=3000 } = process.env;
 const unesc = s => (s||'').replace(/\\n/g,'\n');
@@ -74,8 +73,11 @@ http.createServer(async (req,res)=>{
         const png = PNG.sync.read(page);
         const code = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
         if (code) { copiaCola = code.data;
-          const txt = (await pdfParse(buf)).text;
-          const mv = txt.match(/R\$\s*([\d.]+,\d{2})/);
+          const { inflateSync } = await import('node:zlib');
+          const streams = buf.toString('latin1').match(/stream\r?\n([\s\S]*?)\r?\nendstream/g) || [];
+          let txt = '';
+          for (const st of streams) { try { txt += inflateSync(Buffer.from(st.slice(st.indexOf('\n')+1, st.lastIndexOf('\nendstream')),'latin1')).toString('latin1'); } catch {} }
+          const mv = txt.match(/R\$\s*([\d.]+,\d{2})/) || txt.match(/([\d.]+,\d{2})/);
           if (mv) valor = parseFloat(mv[1].replace(/\./g,'').replace(',','.'));
           break; }
       }
