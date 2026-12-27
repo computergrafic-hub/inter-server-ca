@@ -41,7 +41,7 @@ async function dropboxListar(path){
     .map(e=>({nome:e.name, tamanho:e.size, modificado:e.server_modified}));
 }
 http.createServer(async (req,res)=>{
-  const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'x-api-token'});res.end(JSON.stringify(obj));};
+  const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'x-api-token, content-type'});res.end(JSON.stringify(obj));};
   if (req.method==='OPTIONS') return send(200,{ok:true});
   if (req.url==='/health') return send(200,{ok:true});
   if (!API_TOKEN || req.headers['x-api-token']!==API_TOKEN) return send(401,{ok:false,erro:'nao autorizado'});
