@@ -6,7 +6,7 @@ import http from 'node:http';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { pdf } from 'pdf-to-img';
-import { PDFParse } from 'pdf-parse';
+import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 
 const { INTER_CLIENT_ID, INTER_CLIENT_SECRET, INTER_CERT, INTER_KEY, API_TOKEN, DROPBOX_TOKEN, PORT=3000 } = process.env;
 const unesc = s => (s||'').replace(/\\n/g,'\n');
@@ -74,7 +74,7 @@ http.createServer(async (req,res)=>{
         const png = PNG.sync.read(page);
         const code = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
         if (code) { copiaCola = code.data;
-          const txt = (await new PDFParse({data:buf}).getText()).text;
+          const txt = (await pdfParse(buf)).text;
           const mv = txt.match(/R\$\s*([\d.]+,\d{2})/);
           if (mv) valor = parseFloat(mv[1].replace(/\./g,'').replace(',','.'));
           break; }
