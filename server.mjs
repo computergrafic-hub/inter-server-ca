@@ -74,7 +74,7 @@ http.createServer(async (req,res)=>{
         const code = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
         if (code) { copiaCola = code.data; break; }
       }
-      return send(200,{ok:!!copiaCola, copiaCola});
+      return send(200,{ok:!!copiaCola, copiaCola, bytes: buf.length});
     }
     if (req.url==='/pagar-pix' && req.method==='POST') {
       let raw=''; for await (const c of req) raw+=c;
