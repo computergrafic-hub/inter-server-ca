@@ -58,6 +58,17 @@ http.createServer(async (req,res)=>{
         for (const c of cats) out[lado][c.toLowerCase()]=await dropboxListar(`${base}/${lado==='pendentes'?'Pendentes':'Pagos'}/${c}`); }
       return send(200,{ok:true,pastas:out});
     }
+    if (req.url==='/pagar-pix' && req.method==='POST') {
+      let raw=''; for await (const c of req) raw+=c;
+      const { copiaCola, descricao } = JSON.parse(raw||'{}');
+      if (!copiaCola) return send(400,{ok:false,erro:'copiaCola obrigatorio'});
+      const t = await getToken('pagamento-pix.write');
+      const r = await interRequest('/banking/v2/pix','POST',
+        { valor: 0, dataPagamento: new Date().toISOString().slice(0,10),
+          descricao: (descricao||'').slice(0,140), destinatario: { tipo:'PIX_COPIA_E_COLA', pixCopiaECola: copiaCola } },
+        { Authorization:`Bearer ${t}`, 'Content-Type':'application/json' });
+      return send(r.status>=200&&r.status<300?200:502,{ok:r.status>=200&&r.status<300,status:r.status,resultado:r.body.slice(0,2000)});
+    }
     if (req.url==='/token-teste') { await getToken('extrato.read'); return send(200,{ok:true,token:'obtido'}); }
     return send(404,{ok:false,erro:'rota nao existe'});
   }catch(e){ return send(502,{ok:false,erro:String(e).slice(0,500)}); }
