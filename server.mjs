@@ -4,8 +4,7 @@
 import https from 'node:https';
 import http from 'node:http';
 import jsQR from 'jsqr';
-import { PNG } from 'pngjs';
-import { pdf } from 'pdf-to-img';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const { INTER_CLIENT_ID, INTER_CLIENT_SECRET, INTER_CERT, INTER_KEY, API_TOKEN, DROPBOX_TOKEN, PORT=3000 } = process.env;
 const unesc = s => (s||'').replace(/\\n/g,'\n');
@@ -68,18 +67,27 @@ http.createServer(async (req,res)=>{
         headers:{Authorization:`Bearer ${DROPBOX_TOKEN}`,'Dropbox-API-Arg':JSON.stringify({path}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))}});
       if(!r.ok) return send(502,{ok:false,erro:'download '+r.status+' '+(await r.text()).slice(0,200)});
       const buf = Buffer.from(await r.arrayBuffer());
+      const doc = await pdfjs.getDocument({data:new Uint8Array(buf)}).promise;
       let copiaCola = null, valor = null;
-      for await (const page of await pdf(buf, { scale: 3 })) {
-        const png = PNG.sync.read(page);
-        const code = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
-        if (code) { copiaCola = code.data;
-          const { inflateSync } = await import('node:zlib');
-          const streams = buf.toString('latin1').match(/stream\r?\n([\s\S]*?)\r?\nendstream/g) || [];
-          let txt = '';
-          for (const st of streams) { try { txt += inflateSync(Buffer.from(st.slice(st.indexOf('\n')+1, st.lastIndexOf('\nendstream')),'latin1')).toString('latin1'); } catch {} }
-          const mv = txt.match(/R\$\s*([\d.]+,\d{2})/) || txt.match(/([\d.]+,\d{2})/);
-          if (mv) valor = parseFloat(mv[1].replace(/\./g,'').replace(',','.'));
-          break; }
+      for (let n=1;n<=doc.numPages && !copiaCola;n++) {
+        const page = await doc.getPage(n);
+        const tc = await page.getTextContent();
+        const mv = tc.items.map(i=>i.str).join(' ').match(/R\$\s*([\d.]+,\d{2})/);
+        if (mv && valor===null) valor = parseFloat(mv[1].replace(/\./g,'').replace(',','.'));
+        const ops = await page.getOperatorList();
+        const names = [...new Set(ops.fnArray.map((f,i)=>f===pdfjs.OPS.paintImageXObject?ops.argsArray[i][0]:null).filter(Boolean))];
+        for (const nome of names) {
+          const img = await new Promise(r=>page.objs.get(nome,r));
+          if (!img?.data) continue;
+          const rgba = new Uint8ClampedArray(img.width*img.height*4);
+          const canais = img.data.length/(img.width*img.height);
+          for (let i=0;i<img.width*img.height;i++){
+            rgba[i*4]=img.data[i*canais]; rgba[i*4+1]=canais>1?img.data[i*canais+1]:img.data[i*canais];
+            rgba[i*4+2]=canais>2?img.data[i*canais+2]:img.data[i*canais]; rgba[i*4+3]=255;
+          }
+          const code = jsQR(rgba,img.width,img.height);
+          if (code) { copiaCola = code.data; break; }
+        }
       }
       return send(200,{ok:!!copiaCola, copiaCola, valor, bytes: buf.length});
     }
