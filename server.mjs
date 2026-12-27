@@ -4,7 +4,7 @@
 import https from 'node:https';
 import http from 'node:http';
 
-const { INTER_CLIENT_ID, INTER_CLIENT_SECRET, INTER_CERT, INTER_KEY, API_TOKEN, PORT=3000 } = process.env;
+const { INTER_CLIENT_ID, INTER_CLIENT_SECRET, INTER_CERT, INTER_KEY, API_TOKEN, DROPBOX_TOKEN, PORT=3000 } = process.env;
 const unesc = s => (s||'').replace(/\\n/g,'\n');
 let tokenCache = null;
 
@@ -30,8 +30,19 @@ async function getToken(scope='extrato.read') {
   return j.access_token;
 }
 
+const PASTAS = { pendentes:['IPTU','Condominio','Bombeiros'], pagos:['IPTU','Condominio','Bombeiros'] };
+async function dropboxListar(path){
+  const r = await fetch('https://api.dropboxapi.com/2/files/list_folder',{method:'POST',
+    headers:{Authorization:`Bearer ${DROPBOX_TOKEN}`,'Content-Type':'application/json'},
+    body:JSON.stringify({path})});
+  if(!r.ok) throw new Error(`dropbox ${r.status} ${(await r.text()).slice(0,200)}`);
+  const j = await r.json();
+  return (j.entries||[]).filter(e=>e['.tag']==='file' && e.name!=='LEIA.txt')
+    .map(e=>({nome:e.name, tamanho:e.size, modificado:e.server_modified}));
+}
 http.createServer(async (req,res)=>{
-  const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
+  const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'x-api-token'});res.end(JSON.stringify(obj));};
+  if (req.method==='OPTIONS') return send(200,{ok:true});
   if (req.url==='/health') return send(200,{ok:true});
   if (!API_TOKEN || req.headers['x-api-token']!==API_TOKEN) return send(401,{ok:false,erro:'nao autorizado'});
   try{
@@ -39,6 +50,13 @@ http.createServer(async (req,res)=>{
       const t = await getToken('extrato.read');
       const r = await interRequest('/banking/v2/saldo','GET',null,{Authorization:`Bearer ${t}`});
       return send(r.status===200?200:502,{ok:r.status===200,status:r.status,resultado:r.body.slice(0,2000)});
+    }
+    if (req.url==='/pastas') {
+      const base='/Sistema CA IMÓVEIS-PE/Processamento_PDFs';
+      const out={};
+      for (const [lado,cats] of Object.entries(PASTAS)) { out[lado]={};
+        for (const c of cats) out[lado][c.toLowerCase()]=await dropboxListar(`${base}/${lado==='pendentes'?'Pendentes':'Pagos'}/${c}`); }
+      return send(200,{ok:true,pastas:out});
     }
     if (req.url==='/token-teste') { await getToken('extrato.read'); return send(200,{ok:true,token:'obtido'}); }
     return send(404,{ok:false,erro:'rota nao existe'});
