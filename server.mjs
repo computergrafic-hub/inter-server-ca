@@ -65,7 +65,7 @@ http.createServer(async (req,res)=>{
       const u = new URL(req.url,'http://x');
       const path = u.searchParams.get('path');
       const r = await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',
-        headers:{Authorization:`Bearer ${DROPBOX_TOKEN}`,'Dropbox-API-Arg':JSON.stringify({path}),'Dropbox-API-Path-Root':JSON.stringify({'.tag':'root','root':'316126706'})}});
+        headers:{Authorization:`Bearer ${DROPBOX_TOKEN}`,'Dropbox-API-Arg':JSON.stringify({path:'ns:316126706'+path})}});
       if(!r.ok) return send(502,{ok:false,erro:'download '+r.status});
       const buf = Buffer.from(await r.arrayBuffer());
       let copiaCola = null;
