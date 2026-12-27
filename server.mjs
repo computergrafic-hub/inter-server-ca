@@ -41,7 +41,7 @@ async function dropboxListar(path){
   if(!r.ok) throw new Error(`dropbox ${r.status} ${(await r.text()).slice(0,200)}`);
   const j = await r.json();
   return (j.entries||[]).filter(e=>e['.tag']==='file' && e.name!=='LEIA.txt')
-    .map(e=>({nome:e.name, tamanho:e.size, modificado:e.server_modified}));
+    .map(e=>({nome:e.name, id:e.id, tamanho:e.size, modificado:e.server_modified}));
 }
 http.createServer(async (req,res)=>{
   const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'x-api-token, content-type'});res.end(JSON.stringify(obj));};
@@ -63,9 +63,9 @@ http.createServer(async (req,res)=>{
     }
     if (req.url.startsWith('/preparar')) {
       const u = new URL(req.url,'http://x');
-      const path = u.searchParams.get('path');
+      const path = u.searchParams.get('id') || u.searchParams.get('path');
       const r = await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',
-        headers:{Authorization:`Bearer ${DROPBOX_TOKEN}`,'Dropbox-API-Arg':JSON.stringify({path:'ns:316126706'+path})}});
+        headers:{Authorization:`Bearer ${DROPBOX_TOKEN}`,'Dropbox-API-Arg':JSON.stringify({path})}});
       if(!r.ok) return send(502,{ok:false,erro:'download '+r.status});
       const buf = Buffer.from(await r.arrayBuffer());
       let copiaCola = null;
