@@ -1,1 +1,1 @@
-{"name": "inter-server-ca", "version": "1.0.0", "type": "module", "scripts": {"start": "node server.mjs"}, "engines": {"node": ">=18"}, "dependencies": {"jsqr": "1.4.0", "pngjs": "7.0.0", "pdf-to-img": "4.2.0", "pdf-parse": "1.1.1"}}
+{"name": "inter-server-ca", "version": "1.0.0", "type": "module", "scripts": {"start": "node server.mjs"}, "engines": {"node": ">=18"}, "dependencies": {"jsqr": "1.4.0", "pngjs": "7.0.0", "pdf-to-img": "4.2.0", "pdf-parse": "1.1.1"}, "overrides": {"pdfjs-dist": "4.2.67"}}
