@@ -68,13 +68,17 @@ http.createServer(async (req,res)=>{
         headers:{Authorization:`Bearer ${DROPBOX_TOKEN}`,'Dropbox-API-Arg':JSON.stringify({path}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))}});
       if(!r.ok) return send(502,{ok:false,erro:'download '+r.status+' '+(await r.text()).slice(0,200)});
       const buf = Buffer.from(await r.arrayBuffer());
-      let copiaCola = null;
+      let copiaCola = null, valor = null;
       for await (const page of await pdf(buf, { scale: 3 })) {
         const png = PNG.sync.read(page);
         const code = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
-        if (code) { copiaCola = code.data; break; }
+        if (code) { copiaCola = code.data;
+          const txt = buf.toString('latin1');
+          const mv = txt.match(/R\$\s*([\d.]+,\d{2})/);
+          if (mv) valor = parseFloat(mv[1].replace(/\./g,'').replace(',','.'));
+          break; }
       }
-      return send(200,{ok:!!copiaCola, copiaCola, bytes: buf.length});
+      return send(200,{ok:!!copiaCola, copiaCola, valor, bytes: buf.length});
     }
     if (req.url==='/pagar-pix' && req.method==='POST') {
       let raw=''; for await (const c of req) raw+=c;
