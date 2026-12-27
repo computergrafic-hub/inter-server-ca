@@ -65,8 +65,8 @@ http.createServer(async (req,res)=>{
       const u = new URL(req.url,'http://x');
       const path = u.searchParams.get('id') || u.searchParams.get('path');
       const r = await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',
-        headers:{Authorization:`Bearer ${DROPBOX_TOKEN}`,'Dropbox-API-Arg':JSON.stringify({path})}});
-      if(!r.ok) return send(502,{ok:false,erro:'download '+r.status});
+        headers:{Authorization:`Bearer ${DROPBOX_TOKEN}`,'Dropbox-API-Arg':JSON.stringify({path}).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))}});
+      if(!r.ok) return send(502,{ok:false,erro:'download '+r.status+' '+(await r.text()).slice(0,200)});
       const buf = Buffer.from(await r.arrayBuffer());
       let copiaCola = null;
       for await (const page of await pdf(buf, { scale: 3 })) {
